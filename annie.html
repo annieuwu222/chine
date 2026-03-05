@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chi-ne: Estrenos y Buscador</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .loader { border-top-color: #ef4444; animation: spinner 1.5s linear infinite; }
+        @keyframes spinner { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .hero-gradient { background: linear-gradient(to bottom, #00000000, #0a0a0a); }
+    </style>
+</head>
+<body class="bg-zinc-950 text-slate-200 min-h-screen">
+
+    <div class="relative h-[40vh] flex items-center justify-center bg-[url('https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=2000')] bg-cover bg-center">
+        <div class="absolute inset-0 bg-black/60 hero-gradient"></div>
+        <div class="relative z-10 text-center px-4">
+            <h1 class="text-6xl font-black text-red-600 mb-2 tracking-tighter italic shadow-black">EL-CHINE</h1>
+            <p class="text-zinc-300 text-lg">Busca lo que quieras.</p>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto px-4 -mt-10 relative z-20">
+        <div class="flex flex-col md:flex-row gap-2 mb-12 shadow-2xl">
+            <input type="text" id="userInput" placeholder="Escribe una película o serie para buscar ..." 
+                class="flex-1 p-5 rounded-xl bg-zinc-900 border border-zinc-800 focus:border-red-600 outline-none text-lg transition-all text-white">
+            <button onclick="ejecutarBusqueda()" class="bg-red-600 hover:bg-red-700 px-10 py-5 rounded-xl font-bold text-white transition-all transform hover:scale-105">
+                BUSCAR GLOBAL
+            </button>
+        </div>
+
+        <div id="status" class="hidden mb-10 flex items-center justify-center gap-3">
+            <div class="loader w-6 h-6 border-4 border-zinc-800 rounded-full"></div>
+            <span id="statusText" class="text-zinc-400 italic font-medium">Procesando...</span>
+        </div>
+
+        <h2 id="sectionTitle" class="text-2xl font-bold mb-6 flex items-center gap-2 text-white">
+            <span class="w-2 h-8 bg-red-600 rounded-full"></span>
+            Estrenos Mundiales de Hoy
+        </h2>
+
+        <div id="resultados" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-20">
+            </div>
+    </div>
+
+    <script>
+        // Al cargar la página, mostramos estrenos
+        window.onload = cargarEstrenos;
+
+        async function cargarEstrenos() {
+            const resDiv = document.getElementById('resultados');
+            resDiv.innerHTML = "<p class='col-span-full text-center py-20 text-zinc-500'>Cargando estrenos del mundo...</p>";
+            
+            try {
+                // Obtenemos los shows que se transmiten hoy en la red global
+                const res = await fetch(`https://api.tvmaze.com/schedule`);
+                const data = await res.json();
+                
+                resDiv.innerHTML = "";
+                // Tomamos solo los primeros 12 estrenos para no saturar
+                data.slice(0, 12).forEach(item => {
+                    const cine = item.show;
+                    renderizarTarjeta(cine, resDiv);
+                });
+            } catch (e) {
+                resDiv.innerHTML = "<p class='col-span-full text-center text-red-500'>Error al cargar estrenos.</p>";
+            }
+        }
+
+        async function ejecutarBusqueda() {
+            const input = document.getElementById('userInput').value;
+            const resDiv = document.getElementById('resultados');
+            const status = document.getElementById('status');
+            const statusText = document.getElementById('statusText');
+            const sectionTitle = document.getElementById('sectionTitle');
+
+            if (!input) return;
+
+            resDiv.innerHTML = "";
+            sectionTitle.innerText = `Resultados para: ${input}`;
+            status.classList.remove('hidden');
+            
+            try {
+                // 1. TRADUCCIÓN DE BÚSQUEDA
+                statusText.innerText = "Traduciendo búsqueda al inglés...";
+                const resTrad = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(input)}&langpair=es|en`);
+                const dataTrad = await resTrad.json();
+                const queryEn = dataTrad.responseData.translatedText;
+
+                // 2. BÚSQUEDA GLOBAL
+                statusText.innerText = `Buscando "${queryEn}" en la red...`;
+                const resBusqueda = await fetch(`https://api.tvmaze.com/search/shows?q=${queryEn}`);
+                const peliculas = await resBusqueda.json();
+
+                status.classList.add('hidden');
+                if (peliculas.length === 0) {
+                    resDiv.innerHTML = "<p class='col-span-full text-center py-20 text-zinc-500'>No se encontró nada con ese nombre.</p>";
+                    return;
+                }
+
+                peliculas.forEach(item => renderizarTarjeta(item.show, resDiv, true));
+
+            } catch (error) {
+                resDiv.innerHTML = "<p class='text-red-500 text-center col-span-full'>Error de conexión.</p>";
+                status.classList.add('hidden');
+            }
+        }
+
+        function renderizarTarjeta(cine, contenedor, traducir = false) {
+            const cardId = `desc-${Math.random().toString(36).substr(2, 9)}`;
+            const resumenOriginal = cine.summary ? cine.summary.replace(/<[^>]*>?/gm, '') : "Sin descripción disponible.";
+            
+            const html = `
+                <div class="bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-800 hover:border-red-600/50 transition-all group shadow-xl">
+                    <div class="relative overflow-hidden h-80">
+                        <img src="${cine.image ? cine.image.medium : 'https://via.placeholder.com/210x295?text=No+Poster'}" 
+                             class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">
+                        <div class="absolute top-2 right-2 bg-black/70 backdrop-blur-md px-2 py-1 rounded text-xs font-bold text-yellow-500">
+                            ★ ${cine.rating?.average || 'N/A'}
+                        </div>
+                    </div>
+                    <div class="p-5">
+                        <h3 class="font-bold text-lg text-white mb-1 truncate">${cine.name}</h3>
+                        <p class="text-xs text-zinc-500 mb-3">${cine.genres?.join(', ') || 'General'}</p>
+                        <p id="${cardId}" class="text-zinc-400 text-sm line-clamp-3 mb-4 italic">
+                            ${traducir ? 'Traduciendo...' : resumenOriginal}
+                        </p>
+                        <a href="${cine.url}" target="_blank" class="block text-center bg-zinc-800 hover:bg-red-600 text-white text-xs py-2 rounded-lg transition-colors font-bold">
+                            VER DETALLES
+                        </a>
+                    </div>
+                </div>
+            `;
+            contenedor.innerHTML += html;
+
+            if (traducir) {
+                traducirTexto(resumenOriginal, cardId);
+            }
+        }
+
+        async function traducirTexto(texto, elementoId) {
+            try {
+                const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(texto.substring(0, 400))}&langpair=en|es`);
+                const data = await res.json();
+                document.getElementById(elementoId).innerText = data.responseData.translatedText;
+            } catch (e) {
+                document.getElementById(elementoId).innerText = "Descripción en inglés (error de traducción).";
+            }
+        }
+    </script>
+</body>
+</html>
